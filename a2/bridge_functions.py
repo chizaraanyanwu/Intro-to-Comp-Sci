@@ -126,8 +126,164 @@ def get_bridge(bridge_data: list[list], bridge_id: int) -> list:
     []
 
     """
+    # Check if any bridge in the bridge list matches the id
+    for bridge in bridge_data:
+        if bridge[ID_INDEX] == bridge_id:
+            return bridge
 
-    pass
+    # Return an empty list if nothing matches
+    return []
+
+
+def get_average_bci(bridge_data: list[list], bridge_id: int) -> float:
+    """Return the average BCI for the bridge with id bridge_id from bridge
+    data bridge_date. If there is no bridge with id bridge_id return 0. If
+    there are no BCI's for the given bridge, return 0
+    >>> round(get_average_bci(THREE_BRIDGES, 1), 1)
+    70.9
+    >>> get_average_bci(THREE_BRIDGES, 999)
+    0
+    >>> get_average_bci([[1, 'A', '1', 0.0, 0.0, '', '', '',
+    ...                   1, [10.0], 10.0, '', []]], 1)
+    0
+    """
+    # Get the bridge
+    bridge = get_bridge(bridge_data, bridge_id)
+
+    # Check if bridge exists
+    if bridge == []:
+        return 0
+
+    # Check if bridge has BCIs
+    if bridge[BCIS_INDEX] == []:
+        return 0
+
+    # Loop over BCI's
+    bci_sum = 0
+    for bci in bridge[BCIS_INDEX]:
+        bci_sum += bci
+    return bci_sum / len(bridge[BCIS_INDEX])
+
+
+def get_total_length_on_hwy(bridge_data: list[list], highway: str) -> float:
+    """Return the total length of bridges on highway highway from bridge data
+    bridge_data. If there are no bridges on the highway, return 0
+
+    >>> get_total_length_on_hwy(THREE_BRIDGES, '403')
+    126.0
+    >>> get_total_length_on_hwy(THREE_BRIDGES, '6')
+    18.4
+    >>> get_total_length_on_hwy(THREE_BRIDGES, '401')
+    0
+    """
+    length_sum = 0
+    for bridge in bridge_data:
+        if bridge[HIGHWAY_INDEX] == highway:
+            length_sum += bridge[LENGTH_INDEX]
+    return length_sum
+
+
+def get_distance_between(bridge1: list, bridge2: list) -> float:
+    """Return the distance between two bridges, bridge1 and bridge2
+    in kilometers, rounded to the nearest metre
+    
+    >>> get_distance_between(THREE_BRIDGES[0], THREE_BRIDGES[1])
+    1.968
+    >>> get_distance_between(THREE_BRIDGES[0], THREE_BRIDGES[0])
+    0.0
+    """
+
+    return calculate_distance(bridge1[LAT_INDEX], bridge1[LON_INDEX],
+                              bridge2[LAT_INDEX], bridge2[LON_INDEX])
+
+
+def get_closest_bridge(bridge_data: list[list], bridge_id: int) -> int:
+    """Return the id of the bridge closest to the bridge with the
+    id bridge_id from bridge_data.
+
+    >>> get_closest_bridge(THREE_BRIDGES, 1)
+    2
+    >>> get_closest_bridge(THREE_BRIDGES, 2)
+    1
+    """
+    bridge1 = get_bridge(bridge_data, bridge_id)
+    lowest_distance = float('inf')
+    closest_bridge = 0
+
+    for bridge in bridge_data:
+        if bridge != bridge1:
+            distance = get_distance_between(bridge1, bridge)
+            if distance < lowest_distance:
+                lowest_distance = distance
+                closest_bridge = bridge[ID_INDEX]
+
+    return closest_bridge
+
+
+def get_bridges_in_radius(bridge_data: list[list], lat: float,
+                          lon: float, radius: float) -> list[int]:
+    """Return a list of ids of all bridges in bridge_data that
+    are within the given radius radius of the latitiude lat, 
+    and longitiude lon
+
+    >>> get_bridges_in_radius(THREE_BRIDGES, 43.10, -80.15, 50)
+    [1, 2]
+    """
+    bridges_in_radius = []
+    for bridge in bridge_data:
+        distance = calculate_distance(lat, lon, bridge[LAT_INDEX],
+                                      bridge[LON_INDEX])
+        if distance <= radius:
+            bridges_in_radius.append(bridge[ID_INDEX])
+    return bridges_in_radius
+
+
+def get_bridges_with_bci_below(bridge_data: list[list], bridge_ids: list[int],
+                               bci: float) -> list[int]:
+    """Return a list of ids of all bridges from bridge_data whose id
+    is in bridge_ids
+    and bci is less than or equal to given bci bci
+
+    >>> get_bridges_with_bci_below(THREE_BRIDGES, [1, 2], 72)
+    [2]
+    >>> get_bridges_with_bci_below(THREE_BRIDGES, [1, 2], 73)
+    [1, 2]
+    >>> get_bridges_with_bci_below(THREE_BRIDGES, [3], 80)
+    []
+    >>> get_bridges_with_bci_below(THREE_BRIDGES, [], 72)
+    []
+    """
+    bridges_with_bci_below = []
+    for bridge in bridge_data:
+        if bridge[BCIS_INDEX] == []:
+            continue
+
+        if bridge[ID_INDEX] in bridge_ids and bridge[BCIS_INDEX][0] <= bci:
+            bridges_with_bci_below.append(bridge[ID_INDEX])
+    return bridges_with_bci_below
+
+
+def get_bridges_containing(bridge_data: list[list],
+                           search_string: str) -> list[int]:
+    """Return a list of ids of all bridges from bridge_data containing 
+    search_string in its name. This search is case-insensitive
+
+    >>> get_bridges_containing(THREE_BRIDGES, 'underpass')
+    [1, 2]
+    >>> get_bridges_containing(THREE_BRIDGES, 'UNDERPASS')
+    [1, 2]
+    >>> get_bridges_containing(THREE_BRIDGES, 'pass')
+    [1, 2]
+    >>> get_bridges_containing(THREE_BRIDGES, 'bridge')
+    [3]
+    >>> get_bridges_containing(THREE_BRIDGES, 'fidnid')
+    []
+    """
+    bridges_containing = []
+    for bridge in bridge_data:
+        if search_string.lower() in bridge[NAME_INDEX].lower():
+            bridges_containing.append(bridge[ID_INDEX])
+    return bridges_containing
 
 
 # We provide the header and doctring for this function to help get you started.
@@ -162,8 +318,73 @@ def assign_inspectors(bridge_data: list[list], inspectors: list[list[float]],
     [[], [1, 2]]
 
     """
+    bridges_assigned = []
+    inspectors_bridges = []
 
-    pass
+    for lat, lon in inspectors:
+        inspector_bridges = []
+
+        priorities = [
+            (HIGH_PRIORITY_RADIUS,
+             (float('-inf'), HIGH_PRIORITY_BCI)),
+            (MEDIUM_PRIORITY_RADIUS,
+             (HIGH_PRIORITY_BCI, MEDIUM_PRIORITY_BCI)),
+            (LOW_PRIORITY_RADIUS,
+             (MEDIUM_PRIORITY_BCI, LOW_PRIORITY_BCI))
+        ]
+
+        for radius, bci_range in priorities:
+            remaining = max_bridges - len(inspector_bridges)
+
+            if remaining <= 0:
+                break
+
+            nearby = get_bridges_in_radius(
+                bridge_data, lat, lon, radius
+            )
+
+            assign_bridges(
+                bridge_data,
+                nearby,
+                [bridges_assigned, inspector_bridges],
+                remaining,
+                bci_range
+            )
+
+        inspectors_bridges.append(inspector_bridges)
+
+    return inspectors_bridges
+
+
+def assign_bridges(bridge_data: list[list],
+                   nearby_bridges: list[int],
+                   assigned_data: list[list],
+                   max_bridges: int,
+                   bci_range: tuple[float, float]) -> None:
+    """Assign eligible bridges to an inspector."""
+
+    if max_bridges <= 0:
+        return
+
+    bridges_assigned = assigned_data[0]
+    inspector_bridges = assigned_data[1]
+
+    min_bci, max_bci = bci_range
+
+    for bridge in bridge_data:
+        if bridge[BCIS_INDEX] == []:
+            continue
+
+        bci = bridge[BCIS_INDEX][0]
+
+        if (bridge not in bridges_assigned
+                and bridge[ID_INDEX] in nearby_bridges
+                and min_bci < bci <= max_bci):
+            inspector_bridges.append(bridge[ID_INDEX])
+            bridges_assigned.append(bridge)
+
+        if len(inspector_bridges) == max_bridges:
+            return
 
 
 # We provide the header and doctring for this function to help get you
@@ -192,8 +413,23 @@ def inspect_bridges(bridge_data: list[list], bridge_ids: list[int], date: str,
     True
 
     """
+    for bridge in bridge_data:
+        if bridge[ID_INDEX] in bridge_ids:
+            bridge[LAST_INSPECTED_INDEX] = date
+            bridge[BCIS_INDEX].insert(0, bci)
 
-    pass
+
+def add_rehab(bridge_data: list[list], bridge_id: int, date: str,
+              is_major: bool) -> None:
+    """Update the bridge in bridge_data with id bridge_id. Replace date of 
+    major rehab with date date if rehab is major and vice versa. 
+    """
+    for bridge in bridge_data:
+        if bridge[ID_INDEX] == bridge_id:
+            if is_major:
+                bridge[LAST_MAJOR_INDEX] = date
+            else:
+                bridge[LAST_MINOR_INDEX] = date
 
 
 # We provide the header and doctring for this function to help get you started.
@@ -208,8 +444,14 @@ def format_data(data: list[list[str]]) -> None:
     True
 
     """
-
-    pass
+    for i in range(len(data)):
+        bridge = data[i]
+        # Format ID
+        bridge[ID_INDEX] = i + 1
+        format_location(bridge)
+        format_length(bridge)
+        format_spans(bridge)
+        format_bcis(bridge)
 
 
 # This is a suggested helper function for format_data. We provide the
@@ -231,8 +473,8 @@ def format_location(bridge_record: list) -> None:
     ...           '70.5', '', '70.7', '72.9', '']
     True
     """
-
-    pass
+    bridge_record[LON_INDEX] = float(bridge_record[LON_INDEX])
+    bridge_record[LAT_INDEX] = float(bridge_record[LAT_INDEX])
 
 
 # This is a suggested helper function for format_data. We provide the
@@ -255,8 +497,19 @@ def format_spans(bridge_record: list) -> None:
     True
 
     """
+    bridge_record[NUM_SPANS_INDEX] = int(bridge_record[NUM_SPANS_INDEX])
 
-    pass
+    # Span details work
+    spans = []
+    span_section = bridge_record[SPAN_DETAILS_INDEX].split(';')
+
+    for span in span_section:
+        # Ensuring we don't touch the total part
+        if '(' in span:
+            start = span.index('(')
+            span = span[start:]
+            spans.append(float(span.split('=')[1]))
+    bridge_record[SPAN_DETAILS_INDEX] = spans
 
 
 # This is a suggested helper function for format_data. We provide the
@@ -279,8 +532,10 @@ def format_length(bridge_record: list) -> None:
     True
 
     """
-
-    pass
+    if bridge_record[LENGTH_INDEX] != '':
+        bridge_record[LENGTH_INDEX] = float(bridge_record[LENGTH_INDEX])
+    else:
+        bridge_record[LENGTH_INDEX] = 0.0
 
 
 # This is a suggested helper function for format_data. We provide the
@@ -303,7 +558,12 @@ def format_bcis(bridge_record: list) -> None:
 
     """
 
-    pass
+    bci_data = bridge_record[BCIS_INDEX + 1:]
+    bci = []
+    for value in bci_data:
+        if value != '':
+            bci.append(float(value))
+    bridge_record[BCIS_INDEX:] = [bci]
 
 
 if __name__ == '__main__':
@@ -312,13 +572,13 @@ if __name__ == '__main__':
 
     # To test your code with larger lists, you can uncomment the code below to
     # read data from the provided CSV file.
-    # with open('bridge_data.csv', encoding='utf-8') as bridge_data_file:
-    #     BRIDGES = read_data(bridge_data_file)
-    # format_data(BRIDGES)
+    with open('bridge_data.csv', encoding='utf-8') as bridge_data_file:
+        BRIDGES = read_data(bridge_data_file)
+    format_data(BRIDGES)
 
     # For example:
-    # print(get_bridge(BRIDGES, 3))
-    # EXPECTED = [3, 'NORTH PARK STEET UNDERPASS', '403', 43.165918, -80.263791,
-    #             '1962', '2013', '2009', 4, [12.2, 18.0, 18.0, 12.2], 60.8,
-    #             '04/13/2012', [71.4, 69.9, 67.7, 68.9, 69.1, 69.9, 72.8]]
-    # print('Testing get_bridge: ', get_bridge(BRIDGES, 3) == EXPECTED)
+    print(get_bridge(BRIDGES, 3))
+    EXPECTED = [3, 'NORTH PARK STEET UNDERPASS', '403', 43.165918, -80.263791,
+                '1962', '2013', '2009', 4, [12.2, 18.0, 18.0, 12.2], 60.8,
+                '04/13/2012', [71.4, 69.9, 67.7, 68.9, 69.1, 69.9, 72.8]]
+    print('Testing get_bridge: ', get_bridge(BRIDGES, 3) == EXPECTED)
